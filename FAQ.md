@@ -32,12 +32,37 @@ problem from the one above, and the run says which of the two it hit. Things to 
    only where the region of interest is repeated; it cannot make a kmer the exclusion group holds
    specific.
 
+## "skesa got nothing out of the inclusion-specific kmers"
+
+Not an error. SKESA and SPAdes are built for sequencing reads and can get nothing at all out of a kmer
+set — most often at a kmer size away from the default, where the specific stretches are short and few.
+The run assembles the kmers directly instead, as `-a unitig` does, says so in a warning, and records
+`assembler_used` in `run_info.json`. Nothing else about the run changes.
+
+It fires when the assembler returns less than 0.1 assembled bases per kmer, against 0.7 to 1.4 for a run
+that worked. If you would rather it did not, ask for `-a spades`, or read the numbers behind the threshold
+in the [validation record](https://github.com/duceppemo/primer-finder/blob/main/validation/results/2026-10-14_v1.7.0_unitig/SUMMARY.md).
+
 ## "No contig differs enough from the exclusion genome"
 
 Inclusion-specific kmers were found and assembled, but none of the contigs has two differences within 25
 bases of each other when mapped to the exclusion genome. The region is specific, but by a single mismatch
-here and there, which does not make a selective assay. Try another exclusion genome as the reference (`-r`),
-or shorter kmers so that other regions come through.
+here and there, which does not make a selective assay.
+
+**Since the release after 1.7.0** (the Unreleased section of the
+[changelog](https://github.com/duceppemo/primer-finder/blob/main/CHANGELOG.md)) **a run does not stop here.** It tries again accepting a single difference and reports what it
+finds marked `last_resort`, which is a lead rather than a result: an assay resting on one mismatch is the
+hardest kind to make work. So this message now means one of two things — the run was given
+`--no-last-resort`, or **no contig differs from the exclusion genome at all**, which is a different
+problem: the regions are specific to the inclusion group as a set of kmers but identical to the one genome
+they were mapped to. Try another reference (`-r`), since the rule is judged against one genome only.
+
+## "last_resort" in the headers, and in a warning
+
+The run found nothing under its usual rule and reported what a single difference would give instead. Treat
+those regions as leads: check them against the whole exclusion group yourself, and expect
+`--min-primer-differences` to set aside any assay designed on them unless its amplicon is absent from the
+exclusion genomes altogether. `--no-last-resort` turns the pass off.
 
 ## "No candidate contig is present in all the inclusion genomes"
 
@@ -46,6 +71,11 @@ shows exactly which genome is missing which candidate; it is usually one or two 
 assemblies. This can also happen when `-d` is higher than 1, since a kmer occurring several times in one
 genome then passes the counting step. `-p 0.9` keeps those candidates, marked with the number of genomes
 that hold them.
+
+The last-resort pass answers this message too, not only the one above: a contig that differs by a single
+base may be shared by every inclusion genome where the ones with two differences are not. So seeing this
+error means the weaker rule was tried as well and found nothing either — the message says so — or that
+`--no-last-resort` was given.
 
 ## "No contig passed every filter"
 
