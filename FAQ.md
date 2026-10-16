@@ -32,7 +32,7 @@ problem from the one above, and the run says which of the two it hit. Things to 
    only where the region of interest is repeated; it cannot make a kmer the exclusion group holds
    specific.
 
-## "skesa got nothing out of the inclusion-specific kmers"
+## "Nothing usable came out of skesa"
 
 Not an error. SKESA and SPAdes are built for sequencing reads and can get nothing at all out of a kmer
 set — most often at a kmer size away from the default, where the specific stretches are short and few.
@@ -43,14 +43,19 @@ It fires when the assembler exits with an error, or returns less than 0.1 assemb
 against 0.7 to 1.4 for a run that worked. It cannot be turned off, and it applies to SPAdes exactly as it does to SKESA. The numbers behind the
 threshold are in the [validation record](https://github.com/duceppemo/primer-finder/blob/main/validation/results/2026-10-14_v1.7.0_unitig/SUMMARY.md).
 
+It does not fire when the assembler was *killed* — a negative exit code, which is what a kernel
+out-of-memory kill looks like — or when SPAdes reports exit 68 (its own `--memory` check) or 255
+(`GeneralError`, what it reports when its own child was killed). Those mean the machine could not run the
+assembler, and answering them by starting a second assembly in this process, which honours no memory
+budget, would be the wrong move; the run stops with the error instead.
+
 ## "No contig differs enough from the exclusion genome"
 
 Inclusion-specific kmers were found and assembled, but none of the contigs has two differences within 25
 bases of each other when mapped to the exclusion genome. The region is specific, but by a single mismatch
 here and there, which does not make a selective assay.
 
-**Since the release after 1.7.0** (the Unreleased section of the
-[changelog](https://github.com/duceppemo/primer-finder/blob/main/CHANGELOG.md)) **a run does not stop here.** It tries again accepting a single difference and reports what it
+**Since 1.8.0 a run does not stop here.** It tries again accepting a single difference and reports what it
 finds marked `last_resort`, which is a lead rather than a result: an assay resting on one mismatch is the
 hardest kind to make work. So this message now means one of two things — the run was given
 `--no-last-resort`, or **no contig differs from the exclusion genome at all**, which is a different
@@ -84,6 +89,10 @@ genome did not hold up against the whole exclusion group. The 90% rule means a p
 nearly every exclusion genome that matches the contig. Comparing `4_blast/all_inclusion_contigs.fasta` —
 what went into this step — with the empty `final_kmers.fasta` shows what was dropped; neither file needs
 `--keep-intermediate`.
+
+With the defaults this message means the last-resort pass found nothing either — it logs a line of its own
+saying so, and `run_info.json` then reads `min_differences: 1` with `last_resort: false`. With
+`--no-last-resort` it means only that the strict rule found nothing.
 
 ## "The output folder path contains a space" / "the output folder and the inclusion folder overlap"
 
@@ -133,8 +142,10 @@ that could tell the two groups apart, and writes the primer files
 [insilicoPCR](https://github.com/duceppemo/insilicoPCR) reads — and runs it for you with `--insilico-pcr`.
 Every oligo it proposes has already passed Primer3's length, melting temperature and GC limits, and
 hairpin and dimer limits for the oligo on its own and paired with its partner; and unless the request
-pinned a 3' end on a differing base, each primer carries a G or a C at that end — so an assay that cannot
-work is not offered. See [Designing assays](Designing-assays), which lists all of those,
+pinned a 3' end on a differing base, each primer carries a G or a C at that end — so an oligo outside
+those limits is not offered. That is not the same as the assay working: the limits are a filter on
+predicted structure, and the only wet-lab evidence in the suite says they are strict enough to reject
+assays that do work. See [Designing assays](Designing-assays), which lists all of those,
 the reaction they are predicted for, and explains how the assays are ordered and how much that order is
 worth.
 

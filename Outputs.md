@@ -31,12 +31,17 @@ stops on an error, since an exclusion KMC database for a few hundred genomes is 
 gave up is the one nobody goes back to tidy. Pass `--keep-intermediate` when the step that failed is to be
 examined. `run_info.json` is only written by a run that reaches the end.
 
+A run into a folder that already holds results moves the earlier `final_kmers.fasta` and `run_info.json`
+aside to `final_kmers.fasta.previous` and `run_info.json.previous` before it starts, so a re-run that
+fails partway cannot leave an older answer behind looking like this one's. One generation only, and the
+log is not kept with them.
+
 ## final_kmers.fasta
 
 One record per candidate region, the most promising first (the ones with the most differences):
 
 ```
->Contig_1_67.5167 [72, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 172, 179, 187]
+>Contig_1_67.5167 [72, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 172, 179, 187]
 CACCAAAATCCTCCTGGCGAGAGGTTAGATCATCAGAGTCCGTGTACAGAAACGGCCATTGCGAACTACTGTcCCATGTGAACT...
 ```
 
@@ -119,7 +124,9 @@ assays/
 ├── assays_qpcr.fasta       the assays that have a probe, for insilicoPCR in qPCR mode
 ├── assays_pcr.fasta        every assay carried forward, primers only, for insilicoPCR in PCR mode
 ├── run_insilico_pcr.sh     the in silico PCR of both files against both groups
-├── design_info.json        parameters, programs and versions, counts
+├── design_info.json        parameters, programs and versions, counts (including
+│                        last_resort_regions: how many of the regions only a single
+│                        difference accepted)
 ├── primer_finder_design.log
 ├── primer3/                what was sent to Primer3 and what came back
 ├── amplicons/              the blast checks of each amplicon against both groups
@@ -139,7 +146,7 @@ the ones that would amplify both groups are kept at the end for the record.
 |---|---|
 | `assay` | its name, which is also the prefix of its oligos in the fasta files (`<assay>-F`, `-R`, `-P`) |
 | `region` | the candidate region it was designed in |
-| `specific_by` | `absence` (no exclusion genome holds the amplicon), `difference` (an oligo sits on differing bases), or `nothing` (it would amplify both groups) |
+| `specific_by` | `absence` (no exclusion genome holds the amplicon: no blast hit reaching 90% of it at 90% identity among the aligned bases, see [Designing assays](Designing-assays#when-an-exclusion-genome-counts-as-holding-the-amplicon)), `difference` (an oligo sits on differing bases), or `nothing` (it would amplify both groups) |
 | `exclusion_genomes_with_amplicon` | how many exclusion genomes hold the amplicon in one piece |
 | `best_terminal_run` | the longest run of differences ending at a primer's 3' end |
 | `inclusion_copies_min`, `inclusion_copies_max` | copies of the amplicon per inclusion genome; above 1 only for a run made with `-d 2` or more |
