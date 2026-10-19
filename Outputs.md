@@ -10,6 +10,7 @@ results/
 │   ├── exclusion_list.txt     the exclusion genomes, as given to KMC
 │   ├── inclusion_specific_99mers.fasta   the kmers only the inclusion group has
 │   ├── kmers.txt              the KMC dump (--keep-intermediate)
+│   ├── kmers_histogram.txt   how many kmers it should hold (--keep-intermediate)
 │   ├── inclusion_kmers.txt    the inclusion kmers before the subtraction, written only when nothing was
 │   │                          left after it (--keep-intermediate)
 │   ├── inclusion.kmc_pre/suf, exclusion.kmc_pre/suf, inclusion_specific.kmc_pre/suf
@@ -31,10 +32,10 @@ stops on an error, since an exclusion KMC database for a few hundred genomes is 
 gave up is the one nobody goes back to tidy. Pass `--keep-intermediate` when the step that failed is to be
 examined. `run_info.json` is only written by a run that reaches the end.
 
-A run into a folder that already holds results moves the earlier `final_kmers.fasta` and `run_info.json`
-aside to `final_kmers.fasta.previous` and `run_info.json.previous` before it starts, so a re-run that
-fails partway cannot leave an older answer behind looking like this one's. One generation only, and the
-log is not kept with them.
+A run into a folder that already holds results moves the earlier `final_kmers.fasta`, `run_info.json` and
+`primer_finder.log` aside to `*.previous` before it starts, so a re-run that fails partway cannot leave an
+older answer behind looking like this one's. One generation only. `.primer_finder.lock` is the folder's
+claim on this run, and it stays behind empty-handed once the run ends.
 
 ## final_kmers.fasta
 

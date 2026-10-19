@@ -50,7 +50,7 @@ while read -r genome; do ln -sf "$genome" exclusion/; done < exclusion.list
 | `-e`, `--exclusion` | required | Folder of genomes the assay must not amplify. |
 | `-o`, `--output` | required | Folder for the results; it is created if needed. It must be outside both input folders, and its path must not contain a space (a BLAST limitation). |
 | `-t`, `--threads` | every CPU | CPUs for KMC, the assembler, minimap2, and how many genomes are blasted at a time. Each blast search is given one CPU and `-t` of them run at once, rather than the other way round: `-num_threads` splits the *query*, and each search here is one small genome, so there is almost nothing to split. Measured at a fixed budget of 48 CPUs, 48 searches of one CPU beat 24 of two by 1.6x and 6 of eight by 6.8x, with no optimum in between. |
-| `-m`, `--memory` | 85% of the memory | Memory in GB, passed to KMC and the assembler. KMC refuses less than 2 GB, so it is given at least 2 whatever this says, and the default is never below 2. |
+| `-m`, `--memory` | 85% of the memory | Memory in GB, passed to KMC and the assembler. KMC refuses less than 2 GB, so it is given at least 2 whatever this says, and the default is never below 2. SKESA refuses to *start* on less than 3 GB, whatever the kmers are, so below that the assembly falls back to the unitig walk and says so. |
 | `-k`, `--kmer_size`, `--kmer-size` | 99 | Kmer size for KMC, 1-256. A shorter kmer finds **fewer** regions, not more, and at 51 and below whole runs start coming back empty — see [Methods](Methods#1-the-kmers-only-the-inclusion-group-has-kmc) for the measurement. Longer is more sensitive to assembly errors. |
 | `--min-region` | the kmer size | The shortest candidate region to report. An assembler stops at 200 bases of its own accord, which would hide every specific stretch shorter than that — and those are commonest where the two groups are closely related. SKESA and `-a unitig` can be asked for less; `-a spades` warns and still stops at 200. |
 | `-d`, `--duplication` | 1 | How often a kmer may occur, per inclusion genome **on average**: the ceiling is on its total count across the whole group, so a marker carried in several copies needs this at its *mean* copy number rather than its highest. 1 discards anything repeated. Raise it deliberately to target a repeat — see [the record](https://github.com/duceppemo/primer-finder/blob/main/validation/results/2026-10-16_v1.8.1_repeats/SUMMARY.md) — and note that a repeated target is harder to design a clean assay on, which is why 1 is the default. |
@@ -131,7 +131,18 @@ since its KMC databases are the largest thing it leaves behind.
 A run into a folder that already holds `final_kmers.fasta` or `run_info.json` moves those aside to
 `*.previous`, with a warning, as it commits to replacing them. That is so a re-run that fails partway
 cannot leave an older answer behind looking like this run's. Only one generation is kept — a third run
-overwrites what the second moved aside — and the log is not moved with them.
+overwrites what the second moved aside — and the log goes the same way, to `primer_finder.log.previous`,
+before the new one is opened.
+
+**One run per output folder.** A run claims its `-o` folder for as long as it lasts, and a second run
+given the same folder is refused, naming the process that holds it. Two runs sharing a folder count kmers
+into the same KMC database and blast against the same one, so each reads some of the other's work. The
+claim is a lock on `.primer_finder.lock` in the folder, which the system drops when the process ends, so a
+run killed part way leaves nothing to clear out by hand. `primer-finder design` does the same with its own
+output folder.
+
+`-m` below 3 GB is also worth knowing about: SKESA, the default assembler, refuses to start on less
+whatever the kmers are, so such a run assembles with the unitig walk instead and says so at the start.
 
 ## Designing assays on the regions
 
@@ -156,7 +167,7 @@ primer-finder design results/ -o assays/ -t 16 --insilico-pcr /path/to/insilicoP
 | `--max-dimer-tm` | 47 °C | Reject an oligo that pairs with itself, or with its partner, at or above this. |
 | `--monovalent` | 50 mM | Monovalent cations in the reaction, for the melting temperatures. |
 | `--divalent` | 3 mM | Magnesium in the reaction. |
-| `--dntp` | 0.8 mM | Total dNTPs (0.2 mM of each). |
+| `--dntp` | 0.8 mM | Total dNTPs (0.2 mM of each). Primer3 corrects a melting temperature for the *free* magnesium, `--divalent` minus this, so a value at or above `--divalent` leaves none and drops the correction altogether — about 6 °C on a 20-mer. The run says so rather than leaving it to be noticed. |
 | `--primer-conc` | 250 nM | Primer concentration. |
 | `--probe-conc` | 200 nM | Probe concentration. |
 | `--min-primer-differences` | 2 | Differences one **primer** must cover (0 turns the filter off), for an assay resting on differences rather than on absence — what the find step selected the region for. The probe does not count, however many it covers: it is longer and hotter, so two mismatches under it are no evidence it will not bind. Below this an assay is listed but carried no further. 1 still asks for a difference under a primer, so an assay whose only differences are under its probe is set aside at any setting. `--min-oligo-differences` is accepted as the old name. |
@@ -187,6 +198,12 @@ It reads `.xlsx` and `.xlsm` (no Excel or extra library needed) and `.csv`, `.ts
 Every format Excel saves is accepted: "CSV UTF-8" (with its byte-order mark), the legacy Windows "CSV",
 "Unicode Text" (UTF-16), and the semicolon-separated CSV of locales where the comma is the decimal
 separator. Of a workbook, the **first sheet** is read; if there are several, the run says which one it took.
+A sequence is checked before it is written: IDT's modification codes between slashes (`/56-FAM/`,
+`/3IABkFQ/`) are not bases and are left out, a sequence Excel wrapped over two lines is joined, and a cell
+holding anything else — a note, an order code, a formula's `#N/A` — stops the conversion naming the row,
+rather than going into the fasta for blast and insilicoPCR to read as a sequence. An amplicon size written
+`1,234` or `1.234` is 1,234 bases either way; `123.0` is still 123.
+
 Each assay becomes up to three records:
 
 ```
